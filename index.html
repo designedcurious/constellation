@@ -1,0 +1,1310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+<title>Constellation</title>
+<meta name="description" content="A personal collection tracker." />
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#0A0D14" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Constellation" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<link rel="icon" href="icon-192.png" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+<script src="vue.global.prod.js"></script>
+
+<style>
+  :root {
+    --bg: #0A0D14;
+    --bg-elevate: #0F1220;
+    --surface: #171B28;
+    --surface-2: #1E2333;
+    --border: rgba(255,255,255,0.08);
+    --border-soft: rgba(255,255,255,0.05);
+    --text: #EEF0F6;
+    --text-muted: #9AA1B5;
+    --text-faint: #5C6379;
+    --teal: #5EEAD4;
+    --violet: #A78BFA;
+    --amber: #FBBF7A;
+    --rose: #F0A8C0;
+    --radius-lg: 20px;
+    --radius-md: 14px;
+    --radius-sm: 9px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .display { font-family: 'Fraunces', serif; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* Ambient aurora backdrop */
+  .aurora-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .aurora-bg::before,
+  .aurora-bg::after {
+    content: '';
+    position: absolute;
+    width: 70vmax;
+    height: 70vmax;
+    border-radius: 50%;
+    filter: blur(90px);
+    opacity: 0.16;
+    animation: drift 34s ease-in-out infinite alternate;
+  }
+  .aurora-bg::before {
+    background: radial-gradient(circle, var(--teal), transparent 70%);
+    top: -20%;
+    left: -15%;
+  }
+  .aurora-bg::after {
+    background: radial-gradient(circle, var(--violet), transparent 70%);
+    bottom: -25%;
+    right: -15%;
+    animation-delay: -12s;
+  }
+  @keyframes drift {
+    0% { transform: translate(0,0) scale(1); }
+    100% { transform: translate(6%, 8%) scale(1.12); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aurora-bg::before, .aurora-bg::after { animation: none; }
+  }
+
+  #app {
+    position: relative;
+    z-index: 1;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: env(safe-area-inset-top) 18px calc(env(safe-area-inset-bottom) + 24px);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 2px 18px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: linear-gradient(var(--bg) 60%, transparent);
+  }
+  .back-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background .15s, color .15s;
+  }
+  .back-btn:hover { background: var(--surface-2); color: var(--text); }
+  .app-title {
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: 0.2px;
+    margin: 0;
+  }
+  .app-sub {
+    font-size: 13px;
+    color: var(--text-faint);
+    margin: 2px 0 0;
+  }
+
+  /* Board grid */
+  .board-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 6px;
+  }
+  .board-card {
+    position: relative;
+    border-radius: var(--radius-lg);
+    padding: 18px 16px;
+    min-height: 128px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform .18s ease, border-color .18s ease;
+  }
+  .board-card:active { transform: scale(0.97); }
+  .board-card::before {
+    content: '';
+    position: absolute;
+    inset: -40% -40% auto auto;
+    width: 140%;
+    height: 140%;
+    background: radial-gradient(circle at 70% 20%, var(--glow, var(--teal)), transparent 60%);
+    opacity: 0.22;
+    filter: blur(20px);
+    pointer-events: none;
+  }
+  .board-card:hover { border-color: var(--border); }
+  .board-emoji { font-size: 26px; line-height: 1; }
+  .board-name {
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    font-weight: 500;
+    margin-top: 10px;
+    position: relative;
+  }
+  .board-count {
+    font-size: 12px;
+    color: var(--text-faint);
+    margin-top: 4px;
+    position: relative;
+  }
+
+  .add-board-card {
+    border: 1px dashed var(--border);
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-faint);
+    font-size: 14px;
+    gap: 8px;
+    min-height: 128px;
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  .add-board-card:hover { border-color: var(--text-muted); color: var(--text-muted); }
+
+  /* Items */
+  .item-list { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+  .item-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+  .item-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 14px 14px;
+    cursor: pointer;
+  }
+  .item-title {
+    font-weight: 500;
+    font-size: 15px;
+    flex: 1;
+    line-height: 1.4;
+  }
+  .item-chevron {
+    color: var(--text-faint);
+    transition: transform .18s ease;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .item-chevron.open { transform: rotate(90deg); }
+  .item-body {
+    padding: 0 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .item-notes {
+    font-size: 13.5px;
+    color: var(--text-muted);
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+    border: 1px solid var(--border-soft);
+  }
+
+  .checklist { display: flex; flex-direction: column; gap: 6px; }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13.5px;
+  }
+  .check-box {
+    width: 18px; height: 18px;
+    border-radius: 5px;
+    border: 1.5px solid var(--text-faint);
+    flex-shrink: 0;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s, border-color .15s;
+  }
+  .check-box.done { background: var(--teal); border-color: var(--teal); }
+  .check-text { flex: 1; }
+  .check-text.done { color: var(--text-faint); text-decoration: line-through; }
+  .check-del {
+    color: var(--text-faint);
+    cursor: pointer;
+    font-size: 12px;
+    padding: 2px 4px;
+  }
+  .check-del:hover { color: var(--rose); }
+
+  .mini-input-row { display: flex; gap: 8px; margin-top: 2px; }
+  .mini-input {
+    flex: 1;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+  }
+  .mini-input:focus { outline: none; border-color: var(--text-faint); }
+  .mini-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    border-radius: var(--radius-sm);
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .mini-btn:hover { color: var(--text); }
+
+  .item-footer-row {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 2px;
+  }
+  .delete-item {
+    font-size: 12px;
+    color: var(--text-faint);
+    cursor: pointer;
+  }
+  .delete-item:hover { color: var(--rose); }
+
+  /* Add item button — shimmer signature */
+  .add-item-btn {
+    position: relative;
+    margin-top: 6px;
+    padding: 13px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    overflow: hidden;
+    text-align: center;
+  }
+  .add-item-btn::after {
+    content: '';
+    position: absolute;
+    top: 0; left: -60%;
+    width: 40%; height: 100%;
+    background: linear-gradient(120deg, transparent, rgba(255,255,255,0.10), transparent);
+    transform: skewX(-20deg);
+    transition: left .5s ease;
+  }
+  .add-item-btn:hover::after { left: 130%; }
+  .add-item-btn:hover { color: var(--text); border-color: var(--text-faint); }
+
+  /* New item form */
+  .new-item-form {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .field-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin-bottom: -2px;
+  }
+  textarea.mini-input { resize: vertical; min-height: 54px; }
+  .form-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+  .primary-btn {
+    background: var(--text);
+    color: var(--bg);
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-faint);
+    font-size: 14px;
+  }
+
+  /* Streaming platform chips */
+  .platform-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .platform-chip {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 20px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    color: var(--text-muted);
+  }
+  .platform-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .platform-picker { display: flex; flex-wrap: wrap; gap: 7px; }
+  .platform-opt {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12.5px;
+    padding: 6px 11px 6px 9px;
+    border-radius: 20px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  .platform-opt.selected { border-color: var(--text-faint); color: var(--text); }
+  .platform-opt-add {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 11px;
+    border-radius: 20px;
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--text-faint);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  /* Top-right icon buttons */
+  .icon-btn {
+    margin-left: auto;
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 15px;
+  }
+  .icon-btn:hover { color: var(--text); }
+
+  /* Settings panel */
+  .settings-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .settings-note {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    line-height: 1.5;
+  }
+  .key-status {
+    font-size: 12px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .key-status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--teal); }
+  .key-status-dot.off { background: var(--text-faint); }
+
+  /* Screenshot extraction */
+  .screenshot-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+  .screenshot-row:hover { border-color: var(--text-faint); color: var(--text); }
+  .screenshot-preview {
+    width: 44px; height: 44px;
+    border-radius: 8px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+  .extract-status {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .spinner {
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    border-top-color: var(--teal);
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .extract-error { color: var(--rose); font-size: 12.5px; }
+
+  /* Daily tracker */
+  .type-picker { display: flex; gap: 8px; }
+  .type-opt {
+    flex: 1;
+    padding: 10px 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-soft);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    text-align: center;
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .type-opt.selected { border-color: var(--text-faint); color: var(--text); }
+
+  .tracker-progress {
+    font-size: 12px;
+    color: var(--text-faint);
+    margin: -4px 0 6px;
+  }
+  .tracker-progress .mono { color: var(--teal); }
+
+  .section-block { margin-bottom: 18px; }
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px 10px;
+  }
+  .section-title {
+    font-family: 'Fraunces', serif;
+    font-size: 15px;
+    font-weight: 500;
+    flex: 1;
+  }
+  .section-del { color: var(--text-faint); font-size: 12px; cursor: pointer; }
+  .section-del:hover { color: var(--rose); }
+
+  .nutrient-row {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    margin-bottom: 8px;
+  }
+  .nutrient-check {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    border: 1.5px solid var(--text-faint);
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    margin-top: 1px;
+    transition: background .15s, border-color .15s;
+  }
+  .nutrient-check.done { background: var(--teal); border-color: var(--teal); color: #0A0D14; }
+  .nutrient-main { flex: 1; min-width: 0; }
+  .nutrient-name { font-size: 14px; font-weight: 500; }
+  .nutrient-sub { font-size: 12px; color: var(--text-faint); margin-top: 2px; line-height: 1.4; }
+  .nutrient-del { color: var(--text-faint); font-size: 12px; cursor: pointer; flex-shrink: 0; }
+  .nutrient-del:hover { color: var(--rose); }
+
+  .history-strip { display: flex; gap: 2.5px; margin-top: 8px; }
+  .history-dot {
+    width: 8px; height: 8px;
+    border-radius: 2px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+  }
+  .history-dot.done { background: var(--teal); border-color: var(--teal); }
+  .history-dot.today { border-color: var(--text-muted); }
+
+  .add-section-btn {
+    text-align: center;
+    padding: 12px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-faint);
+    font-size: 13px;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .add-section-btn:hover { color: var(--text-muted); border-color: var(--text-faint); }
+  .add-nutrient-link {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    cursor: pointer;
+    padding: 6px 2px 2px;
+  }
+  .add-nutrient-link:hover { color: var(--text-muted); }
+
+  /* Board color pick (new board form) */
+  .swatch-row { display: flex; gap: 8px; }
+  .swatch {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 2px solid transparent;
+  }
+  .swatch.selected { border-color: var(--text); }
+
+  .emoji-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .emoji-opt {
+    width: 34px; height: 34px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+    cursor: pointer;
+    font-size: 17px;
+    border: 1px solid transparent;
+  }
+  .emoji-opt.selected { border-color: var(--text-faint); }
+
+  ::-webkit-scrollbar { width: 0; height: 0; }
+</style>
+</head>
+<body>
+
+<div class="aurora-bg"></div>
+<div id="app"></div>
+
+<script>
+const { createApp, ref, computed, onMounted, watch } = Vue;
+
+const COLORS = [
+  { name: 'teal', hex: '#5EEAD4' },
+  { name: 'violet', hex: '#A78BFA' },
+  { name: 'amber', hex: '#FBBF7A' },
+  { name: 'rose', hex: '#F0A8C0' },
+];
+const EMOJIS = ['🎵','🍽️','🏋️','🧭','🧠','✨','📚','🎯','🌿','🗺️','💻','☕','🎬'];
+const STORAGE_KEY = 'constellation-boards-v1';
+const API_KEY_STORAGE = 'constellation-api-key';
+const FILM_SEED_FLAG = 'constellation-film-seeded';
+const NUTRIENT_SEED_FLAG = 'constellation-nutrients-seeded';
+
+const STREAMING_PLATFORMS = [
+  { name: 'Netflix', color: '#E50914' },
+  { name: 'Prime Video', color: '#00A8E1' },
+  { name: 'Disney+', color: '#113CCF' },
+  { name: 'iPlayer', color: '#F54997' },
+  { name: 'ITVX', color: '#DD0A5C' },
+  { name: 'Channel 4', color: '#7BE1B0' },
+  { name: 'Apple TV+', color: '#B7B7B7' },
+  { name: 'NOW', color: '#00A19A' },
+  { name: 'Paramount+', color: '#0064FF' },
+  { name: 'MUBI', color: '#F0F0F0' },
+];
+function platformColor(name) {
+  const p = STREAMING_PLATFORMS.find(p => p.name.toLowerCase() === name.toLowerCase());
+  return p ? p.color : '#8A93A8';
+}
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+function defaultBoards() {
+  return [
+    { id: uid(), name: 'Music', emoji: '🎵', color: '#5EEAD4', type: 'collection', items: [] },
+    { id: uid(), name: 'Food Spots', emoji: '🍽️', color: '#FBBF7A', type: 'collection', items: [] },
+    { id: uid(), name: 'Health & Wellbeing', emoji: '🏋️', color: '#F0A8C0', type: 'collection', items: [] },
+    { id: uid(), name: 'Professional Development', emoji: '🧭', color: '#A78BFA', type: 'collection', items: [] },
+    { id: uid(), name: 'UX Craft', emoji: '✨', color: '#5EEAD4', type: 'collection', items: [] },
+    { id: uid(), name: 'Film', emoji: '🎬', color: '#FBBF7A', type: 'collection', items: [] },
+  ];
+}
+
+// --- Daily tracker helpers ---
+function localDateKey(d) {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+function todayKey() { return localDateKey(new Date()); }
+function lastNDays(n) {
+  const arr = [];
+  const base = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const dt = new Date(base);
+    dt.setDate(base.getDate() - i);
+    arr.push(localDateKey(dt));
+  }
+  return arr;
+}
+
+const NUTRIENT_STARTER = [
+  { name: 'Hair', nutrients: [
+    { name: 'Biotin (B7)', food: 'Eggs, almonds, sweet potato', quantity: '1–2 eggs or a handful of nuts daily' },
+    { name: 'Iron', food: 'Red meat, spinach, lentils', quantity: 'A palm-sized portion daily' },
+    { name: 'Zinc', food: 'Pumpkin seeds, shellfish, chickpeas', quantity: 'Small handful, a few times a week' },
+    { name: 'Omega-3', food: 'Salmon, walnuts, flaxseed', quantity: 'Oily fish 2x/week or 1 tbsp flaxseed daily' },
+    { name: 'Protein', food: 'Chicken, tofu, Greek yoghurt', quantity: 'Palm-sized portion at each meal' },
+  ]},
+  { name: 'Skin', nutrients: [
+    { name: 'Vitamin C', food: 'Citrus, peppers, strawberries', quantity: '1–2 servings daily' },
+    { name: 'Vitamin E', food: 'Almonds, sunflower seeds, avocado', quantity: 'Small handful daily' },
+    { name: 'Vitamin A', food: 'Carrots, sweet potato, spinach', quantity: '1 serving daily' },
+    { name: 'Omega-3', food: 'Oily fish, chia seeds', quantity: 'Fish 2x/week or seeds daily' },
+  ]},
+  { name: 'Eyes', nutrients: [
+    { name: 'Vitamin A', food: 'Carrots, sweet potato, kale', quantity: '1 serving daily' },
+    { name: 'Lutein & Zeaxanthin', food: 'Spinach, kale, corn', quantity: '1 cup leafy greens daily' },
+    { name: 'Omega-3 (DHA)', food: 'Oily fish', quantity: '2x/week' },
+    { name: 'Zinc', food: 'Beef, pumpkin seeds', quantity: 'Small portion, a few times weekly' },
+  ]},
+  { name: 'Heart', nutrients: [
+    { name: 'Omega-3', food: 'Oily fish, walnuts', quantity: 'Fish 2x/week' },
+    { name: 'Potassium', food: 'Bananas, potatoes, white beans', quantity: '1 serving daily' },
+    { name: 'Magnesium', food: 'Dark leafy greens, almonds, dark chocolate', quantity: 'Small handful daily' },
+    { name: 'Fibre', food: 'Oats, beans, whole grains', quantity: '1 serving daily' },
+  ]},
+  { name: 'Liver', nutrients: [
+    { name: 'Vitamin E', food: 'Sunflower seeds, almonds', quantity: 'Small handful daily' },
+    { name: 'Choline', food: 'Eggs, soybeans', quantity: '1–2 eggs daily' },
+    { name: 'Cruciferous veg', food: 'Broccoli, Brussels sprouts', quantity: 'A few servings weekly' },
+  ]},
+  { name: 'Gut Health', nutrients: [
+    { name: 'Prebiotic fibre', food: 'Oats, bananas, garlic, onions', quantity: '1 serving daily' },
+    { name: 'Probiotics', food: 'Yoghurt, kefir, sauerkraut', quantity: 'Small serving daily' },
+    { name: 'Polyphenols', food: 'Berries, green tea', quantity: 'Daily' },
+  ]},
+  { name: 'Bones & Joints', nutrients: [
+    { name: 'Calcium', food: 'Dairy, leafy greens, tofu', quantity: '2–3 servings daily' },
+    { name: 'Vitamin D', food: 'Oily fish, egg yolk, sunlight', quantity: 'Daily exposure or food source' },
+    { name: 'Vitamin K', food: 'Leafy greens', quantity: '1 serving daily' },
+    { name: 'Magnesium', food: 'Nuts, seeds, whole grains', quantity: 'Small handful daily' },
+  ]},
+  { name: 'Immune System', nutrients: [
+    { name: 'Vitamin C', food: 'Citrus, peppers', quantity: 'Daily' },
+    { name: 'Vitamin D', food: 'Oily fish, fortified foods, sunlight', quantity: 'Daily' },
+    { name: 'Zinc', food: 'Shellfish, seeds, legumes', quantity: 'Regular small portions' },
+  ]},
+  { name: 'Brain', nutrients: [
+    { name: 'Omega-3 (DHA)', food: 'Oily fish, walnuts', quantity: 'Fish 2x/week' },
+    { name: 'B Vitamins', food: 'Eggs, leafy greens, meat', quantity: 'Daily balanced intake' },
+    { name: 'Antioxidants', food: 'Berries, dark chocolate', quantity: 'Small daily serving' },
+  ]},
+];
+
+function buildNutrientSections() {
+  return NUTRIENT_STARTER.map(section => ({
+    id: uid(),
+    name: section.name,
+    nutrients: section.nutrients.map(n => ({ id: uid(), name: n.name, food: n.food, quantity: n.quantity })),
+  }));
+}
+
+const App = {
+  setup() {
+    const boards = ref([]);
+    const currentBoardId = ref(null);
+    const openItemId = ref(null);
+    const showNewBoardForm = ref(false);
+    const showNewItemForm = ref(false);
+
+    const newBoardName = ref('');
+    const newBoardEmoji = ref(EMOJIS[0]);
+    const newBoardColor = ref(COLORS[0].hex);
+    const newBoardType = ref('collection');
+
+    const newItemTitle = ref('');
+    const newItemNotes = ref('');
+    const newItemTags = ref('');
+    const newItemPlatforms = ref([]);
+    const customPlatformInput = ref('');
+    const showCustomPlatformInput = ref(false);
+
+    const checklistDrafts = ref({}); // itemId -> draft text
+
+    // --- Settings / API key ---
+    const showSettings = ref(false);
+    const apiKey = ref('');
+    const apiKeyDraft = ref('');
+    function loadApiKey() {
+      apiKey.value = localStorage.getItem(API_KEY_STORAGE) || '';
+      apiKeyDraft.value = apiKey.value;
+    }
+    function saveApiKey() {
+      apiKey.value = apiKeyDraft.value.trim();
+      if (apiKey.value) localStorage.setItem(API_KEY_STORAGE, apiKey.value);
+      else localStorage.removeItem(API_KEY_STORAGE);
+      showSettings.value = false;
+    }
+    function clearApiKey() {
+      apiKeyDraft.value = '';
+      apiKey.value = '';
+      localStorage.removeItem(API_KEY_STORAGE);
+    }
+
+    // --- Screenshot extraction ---
+    const extracting = ref(false);
+    const extractError = ref('');
+    const screenshotPreview = ref('');
+
+    function resizeImage(dataUrl, maxDim) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = maxDim / Math.max(width, height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width; canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    async function handleScreenshot(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      extractError.value = '';
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const resized = await resizeImage(reader.result, 900);
+        screenshotPreview.value = resized;
+        await extractFromImage(resized);
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    async function extractFromImage(dataUrl) {
+      if (!apiKey.value) { showSettings.value = true; return; }
+      extracting.value = true;
+      extractError.value = '';
+      try {
+        const base64 = dataUrl.split(',')[1];
+        const platformNames = STREAMING_PLATFORMS.map(p => p.name).join(', ');
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': apiKey.value,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-access': 'true',
+          },
+          body: JSON.stringify({
+            model: 'claude-haiku-4-5-20251001',
+            max_tokens: 400,
+            messages: [{
+              role: 'user',
+              content: [
+                { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } },
+                { type: 'text', text:
+                  'This is a screenshot recommending or referencing a film (e.g. from Instagram or a search result). ' +
+                  'Identify the film title, write a brief 1-2 sentence plot summary from your own knowledge if you recognise it, ' +
+                  'and note any streaming platform visibly mentioned in the screenshot, matching to this list where possible: ' +
+                  platformNames + ' (use "Other" plus the name if it is not on the list, or omit if none is visible). ' +
+                  'Respond with ONLY raw JSON, no markdown fences, no preamble, in exactly this shape: ' +
+                  '{"title": "...", "notes": "...", "platforms": ["..."]}'
+                }
+              ]
+            }]
+          })
+        });
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody?.error?.message || ('Request failed (' + res.status + ')'));
+        }
+        const data = await res.json();
+        const textBlock = (data.content || []).find(c => c.type === 'text');
+        if (!textBlock) throw new Error('No response text received.');
+        const cleaned = textBlock.text.replace(/```json|```/g, '').trim();
+        const parsed = JSON.parse(cleaned);
+        newItemTitle.value = parsed.title || newItemTitle.value;
+        newItemNotes.value = parsed.notes || newItemNotes.value;
+        if (Array.isArray(parsed.platforms)) {
+          newItemPlatforms.value = Array.from(new Set([...newItemPlatforms.value, ...parsed.platforms]));
+        }
+      } catch (e) {
+        extractError.value = e.message || 'Could not read that screenshot — try again or fill it in manually.';
+      } finally {
+        extracting.value = false;
+      }
+    }
+
+    function togglePlatform(name) {
+      const i = newItemPlatforms.value.indexOf(name);
+      if (i >= 0) newItemPlatforms.value.splice(i, 1);
+      else newItemPlatforms.value.push(name);
+    }
+    function addCustomPlatform() {
+      const name = customPlatformInput.value.trim();
+      if (!name) return;
+      if (!newItemPlatforms.value.includes(name)) newItemPlatforms.value.push(name);
+      customPlatformInput.value = '';
+      showCustomPlatformInput.value = false;
+    }
+    function resetNewItemForm() {
+      newItemTitle.value = '';
+      newItemNotes.value = '';
+      newItemTags.value = '';
+      newItemPlatforms.value = [];
+      screenshotPreview.value = '';
+      extractError.value = '';
+    }
+
+    // --- Daily tracker (e.g. Nutrients board) ---
+    const newSectionName = ref('');
+    const showNewSectionForm = ref(false);
+    const newNutrientDrafts = ref({}); // sectionId -> { name, food, quantity }
+    const showNutrientForm = ref({}); // sectionId -> bool
+    const historyDays = lastNDays(21);
+    const today = todayKey();
+
+    function isDoneToday(board, nutrientId) {
+      return !!(board.log[today] && board.log[today][nutrientId]);
+    }
+    function toggleToday(board, nutrientId) {
+      if (!board.log[today]) board.log[today] = {};
+      board.log[today][nutrientId] = !board.log[today][nutrientId];
+    }
+    function nutrientHistory(board, nutrientId) {
+      return historyDays.map(dayKey => !!(board.log[dayKey] && board.log[dayKey][nutrientId]));
+    }
+    function trackerTodayCount(board) {
+      const total = board.sections.reduce((sum, s) => sum + s.nutrients.length, 0);
+      const done = board.sections.reduce((sum, s) =>
+        sum + s.nutrients.filter(n => isDoneToday(board, n.id)).length, 0);
+      return { done, total };
+    }
+
+    function addSection(board) {
+      const name = newSectionName.value.trim();
+      if (!name) return;
+      board.sections.push({ id: uid(), name, nutrients: [] });
+      newSectionName.value = '';
+      showNewSectionForm.value = false;
+    }
+    function deleteSection(board, sectionId) {
+      board.sections = board.sections.filter(s => s.id !== sectionId);
+    }
+    function draftFor(sectionId) {
+      if (!newNutrientDrafts.value[sectionId]) {
+        newNutrientDrafts.value[sectionId] = { name: '', food: '', quantity: '' };
+      }
+      return newNutrientDrafts.value[sectionId];
+    }
+    function addNutrient(section) {
+      const d = draftFor(section.id);
+      const name = (d.name || '').trim();
+      if (!name) return;
+      section.nutrients.push({ id: uid(), name, food: (d.food || '').trim(), quantity: (d.quantity || '').trim() });
+      newNutrientDrafts.value[section.id] = { name: '', food: '', quantity: '' };
+      showNutrientForm.value[section.id] = false;
+    }
+    function deleteNutrient(section, nutrientId) {
+      section.nutrients = section.nutrients.filter(n => n.id !== nutrientId);
+    }
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        boards.value = raw ? JSON.parse(raw) : defaultBoards();
+      } catch (e) {
+        boards.value = defaultBoards();
+      }
+      // One-time migration: add a Film board for installs that predate it
+      if (!localStorage.getItem(FILM_SEED_FLAG)) {
+        const hasFilm = boards.value.some(b => b.name.toLowerCase() === 'film');
+        if (!hasFilm) {
+          boards.value.push({ id: uid(), name: 'Film', emoji: '🎬', color: '#FBBF7A', type: 'collection', items: [] });
+        }
+        localStorage.setItem(FILM_SEED_FLAG, '1');
+      }
+      // One-time migration: add a pre-filled Nutrients daily tracker
+      if (!localStorage.getItem(NUTRIENT_SEED_FLAG)) {
+        const hasNutrients = boards.value.some(b => b.name.toLowerCase() === 'nutrients');
+        if (!hasNutrients) {
+          boards.value.push({
+            id: uid(), name: 'Nutrients', emoji: '🧬', color: '#A78BFA', type: 'tracker',
+            sections: buildNutrientSections(), log: {},
+          });
+        }
+        localStorage.setItem(NUTRIENT_SEED_FLAG, '1');
+      }
+      // Backfill fields for boards saved before board types existed
+      boards.value.forEach(b => {
+        if (!b.type) b.type = 'collection';
+        if (b.type === 'collection' && !b.items) b.items = [];
+        if (b.type === 'tracker') {
+          if (!b.sections) b.sections = [];
+          if (!b.log) b.log = {};
+        }
+      });
+      // Migration: ensure older items have a platforms array
+      boards.value.forEach(b => (b.items || []).forEach(i => { if (!i.platforms) i.platforms = []; }));
+    }
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(boards.value));
+    }
+    watch(boards, persist, { deep: true });
+    onMounted(() => { load(); loadApiKey(); });
+
+    const currentBoard = computed(() =>
+      boards.value.find(b => b.id === currentBoardId.value) || null
+    );
+
+    function openBoard(id) {
+      currentBoardId.value = id;
+      openItemId.value = null;
+      showNewItemForm.value = false;
+    }
+    function goHome() {
+      currentBoardId.value = null;
+      showNewBoardForm.value = false;
+    }
+
+    function addBoard() {
+      const name = newBoardName.value.trim();
+      if (!name) return;
+      const base = { id: uid(), name, emoji: newBoardEmoji.value, color: newBoardColor.value, type: newBoardType.value };
+      if (newBoardType.value === 'tracker') {
+        boards.value.push({ ...base, sections: [], log: {} });
+      } else {
+        boards.value.push({ ...base, items: [] });
+      }
+      newBoardName.value = '';
+      newBoardEmoji.value = EMOJIS[0];
+      newBoardColor.value = COLORS[0].hex;
+      newBoardType.value = 'collection';
+      showNewBoardForm.value = false;
+    }
+
+    function addItem() {
+      const title = newItemTitle.value.trim();
+      if (!title || !currentBoard.value) return;
+      const tags = newItemTags.value.split(',').map(t => t.trim()).filter(Boolean);
+      currentBoard.value.items.unshift({
+        id: uid(),
+        title,
+        notes: newItemNotes.value.trim(),
+        tags,
+        platforms: [...newItemPlatforms.value],
+        checklist: [],
+        createdAt: Date.now(),
+      });
+      resetNewItemForm();
+      showNewItemForm.value = false;
+    }
+
+    function deleteItem(itemId) {
+      if (!currentBoard.value) return;
+      currentBoard.value.items = currentBoard.value.items.filter(i => i.id !== itemId);
+    }
+
+    function toggleItem(itemId) {
+      openItemId.value = openItemId.value === itemId ? null : itemId;
+    }
+
+    function addChecklistEntry(item) {
+      const text = (checklistDrafts.value[item.id] || '').trim();
+      if (!text) return;
+      item.checklist.push({ id: uid(), text, done: false });
+      checklistDrafts.value[item.id] = '';
+    }
+    function toggleCheck(item, checkId) {
+      const c = item.checklist.find(c => c.id === checkId);
+      if (c) c.done = !c.done;
+    }
+    function deleteCheck(item, checkId) {
+      item.checklist = item.checklist.filter(c => c.id !== checkId);
+    }
+
+    return {
+      boards, currentBoard, currentBoardId, openItemId,
+      showNewBoardForm, showNewItemForm,
+      newBoardName, newBoardEmoji, newBoardColor, EMOJIS, COLORS,
+      newItemTitle, newItemNotes, newItemTags,
+      checklistDrafts,
+      openBoard, goHome, addBoard, addItem, deleteItem, toggleItem,
+      addChecklistEntry, toggleCheck, deleteCheck,
+      // streaming / platforms
+      STREAMING_PLATFORMS, newItemPlatforms, togglePlatform,
+      customPlatformInput, showCustomPlatformInput, addCustomPlatform,
+      platformColor,
+      // settings / api key
+      showSettings, apiKey, apiKeyDraft, saveApiKey, clearApiKey,
+      // screenshot extraction
+      extracting, extractError, screenshotPreview, handleScreenshot,
+      resetNewItemForm,
+      // daily tracker
+      newBoardType,
+      newSectionName, showNewSectionForm, addSection, deleteSection,
+      draftFor, addNutrient, deleteNutrient,
+      isDoneToday, toggleToday, nutrientHistory, trackerTodayCount,
+      historyDays, today, showNutrientForm,
+    };
+  },
+  template: `
+    <div class="topbar">
+      <button v-if="currentBoard" class="back-btn" @click="goHome">‹</button>
+      <div>
+        <h1 class="app-title display">{{ currentBoard ? currentBoard.emoji + ' ' + currentBoard.name : 'Constellation' }}</h1>
+        <p class="app-sub" v-if="!currentBoard">Your boards, offline and on your terms</p>
+        <p class="app-sub mono" v-else-if="currentBoard.type === 'tracker'">
+          {{ trackerTodayCount(currentBoard).done }}/{{ trackerTodayCount(currentBoard).total }} today
+        </p>
+        <p class="app-sub mono" v-else>{{ currentBoard.items.length }} item{{ currentBoard.items.length === 1 ? '' : 's' }}</p>
+      </div>
+      <button v-if="!currentBoard" class="icon-btn" @click="showSettings = !showSettings" title="Settings">⚙</button>
+    </div>
+
+    <div v-if="showSettings && !currentBoard" class="settings-panel">
+      <div class="field-label">Anthropic API key</div>
+      <input class="mini-input" type="password" v-model="apiKeyDraft" placeholder="sk-ant-…" />
+      <div class="settings-note">
+        Used only to power "fill from screenshot" when adding a film. Stored solely in this browser's local storage and sent directly to Anthropic — never anywhere else. Get one at console.anthropic.com.
+      </div>
+      <div class="key-status">
+        <div class="key-status-dot" :class="{ off: !apiKey }"></div>
+        {{ apiKey ? 'Key saved on this device' : 'No key saved' }}
+      </div>
+      <div class="form-actions">
+        <button class="mini-btn" @click="clearApiKey">Clear</button>
+        <button class="primary-btn" @click="saveApiKey">Save</button>
+      </div>
+    </div>
+
+    <template v-if="!currentBoard">
+      <div class="board-grid">
+        <div v-for="b in boards" :key="b.id" class="board-card"
+             :style="{ '--glow': b.color }" @click="openBoard(b.id)">
+          <div class="board-emoji">{{ b.emoji }}</div>
+          <div>
+            <div class="board-name">{{ b.name }}</div>
+            <div class="board-count mono" v-if="b.type === 'tracker'">{{ trackerTodayCount(b).done }}/{{ trackerTodayCount(b).total }} today</div>
+            <div class="board-count mono" v-else>{{ b.items.length }} item{{ b.items.length === 1 ? '' : 's' }}</div>
+          </div>
+        </div>
+        <div class="add-board-card" @click="showNewBoardForm = true">+ New board</div>
+      </div>
+
+      <div v-if="showNewBoardForm" class="new-item-form" style="margin-top:16px;">
+        <div class="field-label">Board type</div>
+        <div class="type-picker">
+          <div class="type-opt" :class="{selected: newBoardType === 'collection'}" @click="newBoardType = 'collection'">
+            Collection<br /><span style="opacity:0.7;">Save & organise items</span>
+          </div>
+          <div class="type-opt" :class="{selected: newBoardType === 'tracker'}" @click="newBoardType = 'tracker'">
+            Daily tracker<br /><span style="opacity:0.7;">Check off daily, see patterns</span>
+          </div>
+        </div>
+        <div class="field-label">Board name</div>
+        <input class="mini-input" v-model="newBoardName" placeholder="e.g. Marathon Training" @keyup.enter="addBoard" />
+        <div class="field-label">Icon</div>
+        <div class="emoji-grid">
+          <div v-for="e in EMOJIS" :key="e" class="emoji-opt" :class="{selected: newBoardEmoji === e}" @click="newBoardEmoji = e">{{ e }}</div>
+        </div>
+        <div class="field-label">Colour</div>
+        <div class="swatch-row">
+          <div v-for="c in COLORS" :key="c.hex" class="swatch" :class="{selected: newBoardColor === c.hex}"
+               :style="{ background: c.hex }" @click="newBoardColor = c.hex"></div>
+        </div>
+        <div class="form-actions">
+          <button class="mini-btn" @click="showNewBoardForm = false">Cancel</button>
+          <button class="primary-btn" @click="addBoard">Create board</button>
+        </div>
+      </div>
+    </template>
+
+    <template v-else-if="currentBoard.type === 'tracker'">
+      <div class="section-block" v-for="section in currentBoard.sections" :key="section.id">
+        <div class="section-head">
+          <div class="section-title">{{ section.name }}</div>
+          <div class="section-del" @click="deleteSection(currentBoard, section.id)">delete section</div>
+        </div>
+
+        <div class="nutrient-row" v-for="n in section.nutrients" :key="n.id">
+          <div class="nutrient-check" :class="{done: isDoneToday(currentBoard, n.id)}" @click="toggleToday(currentBoard, n.id)">
+            <span v-if="isDoneToday(currentBoard, n.id)" style="font-size:13px;">✓</span>
+          </div>
+          <div class="nutrient-main">
+            <div class="nutrient-name">{{ n.name }}</div>
+            <div class="nutrient-sub" v-if="n.food">{{ n.food }}<span v-if="n.quantity"> — {{ n.quantity }}</span></div>
+            <div class="history-strip">
+              <div v-for="(done, idx) in nutrientHistory(currentBoard, n.id)" :key="idx"
+                   class="history-dot" :class="{done: done, today: historyDays[idx] === today}"></div>
+            </div>
+          </div>
+          <div class="nutrient-del" @click="deleteNutrient(section, n.id)">✕</div>
+        </div>
+
+        <div class="add-nutrient-link" v-if="!showNutrientForm[section.id]" @click="showNutrientForm[section.id] = true">+ add nutrient</div>
+        <div class="new-item-form" v-else>
+          <input class="mini-input" v-model="draftFor(section.id).name" placeholder="Nutrient name" />
+          <input class="mini-input" v-model="draftFor(section.id).food" placeholder="Food sources" />
+          <input class="mini-input" v-model="draftFor(section.id).quantity" placeholder="Rough quantity / frequency" />
+          <div class="form-actions">
+            <button class="mini-btn" @click="showNutrientForm[section.id] = false">Cancel</button>
+            <button class="primary-btn" @click="addNutrient(section)">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="!showNewSectionForm" class="add-section-btn" @click="showNewSectionForm = true">+ Add body area / section</div>
+      <div v-else class="new-item-form">
+        <input class="mini-input" v-model="newSectionName" placeholder="e.g. Bones & Joints" @keyup.enter="addSection(currentBoard)" />
+        <div class="form-actions">
+          <button class="mini-btn" @click="showNewSectionForm = false">Cancel</button>
+          <button class="primary-btn" @click="addSection(currentBoard)">Add section</button>
+        </div>
+      </div>
+    </template>
+
+    <template v-else>
+      <div v-if="currentBoard.items.length === 0 && !showNewItemForm" class="empty-state">
+        Nothing here yet — add your first item below.
+      </div>
+
+      <div class="item-list">
+        <div v-for="item in currentBoard.items" :key="item.id" class="item-card">
+          <div class="item-head" @click="toggleItem(item.id)">
+            <div class="item-title">{{ item.title }}</div>
+            <div class="item-chevron" :class="{open: openItemId === item.id}">›</div>
+          </div>
+          <div class="item-body" v-if="openItemId === item.id">
+            <div class="item-notes" v-if="item.notes">{{ item.notes }}</div>
+            <div class="platform-row" v-if="item.platforms && item.platforms.length">
+              <span class="platform-chip" v-for="p in item.platforms" :key="p">
+                <span class="platform-dot" :style="{ background: platformColor(p) }"></span>{{ p }}
+              </span>
+            </div>
+            <div class="tag-row" v-if="item.tags.length">
+              <span class="tag" v-for="t in item.tags" :key="t">{{ t }}</span>
+            </div>
+
+            <div class="checklist" v-if="item.checklist.length">
+              <div class="check-row" v-for="c in item.checklist" :key="c.id">
+                <div class="check-box" :class="{done: c.done}" @click="toggleCheck(item, c.id)">
+                  <span v-if="c.done" style="color:#0A0D14; font-size:12px;">✓</span>
+                </div>
+                <div class="check-text" :class="{done: c.done}">{{ c.text }}</div>
+                <div class="check-del" @click="deleteCheck(item, c.id)">✕</div>
+              </div>
+            </div>
+
+            <div class="mini-input-row">
+              <input class="mini-input" placeholder="Add checklist item…"
+                     v-model="checklistDrafts[item.id]"
+                     @keyup.enter="addChecklistEntry(item)" />
+              <button class="mini-btn" @click="addChecklistEntry(item)">Add</button>
+            </div>
+
+            <div class="item-footer-row">
+              <div class="delete-item" @click="deleteItem(item.id)">Delete item</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="!showNewItemForm" class="add-item-btn" @click="showNewItemForm = true">+ Add item</div>
+
+      <div v-else class="new-item-form">
+        <label class="screenshot-row">
+          <img v-if="screenshotPreview" :src="screenshotPreview" class="screenshot-preview" />
+          <span v-if="!extracting && !screenshotPreview">📷 Fill from screenshot</span>
+          <span v-else-if="!extracting && screenshotPreview">Screenshot added — check the fields below</span>
+          <span v-if="extracting" class="extract-status"><span class="spinner"></span> Reading screenshot…</span>
+          <input type="file" accept="image/*" style="display:none" @change="handleScreenshot" />
+        </label>
+        <div class="extract-error" v-if="extractError">{{ extractError }}</div>
+
+        <div class="field-label">Title</div>
+        <input class="mini-input" v-model="newItemTitle" placeholder="What is it?" />
+        <div class="field-label">Notes</div>
+        <textarea class="mini-input" v-model="newItemNotes" placeholder="Any details worth remembering…"></textarea>
+
+        <div class="field-label">Where to watch</div>
+        <div class="platform-picker">
+          <div v-for="p in STREAMING_PLATFORMS" :key="p.name" class="platform-opt"
+               :class="{ selected: newItemPlatforms.includes(p.name) }" @click="togglePlatform(p.name)">
+            <span class="platform-dot" :style="{ background: p.color }"></span>{{ p.name }}
+          </div>
+          <div v-for="p in newItemPlatforms.filter(n => !STREAMING_PLATFORMS.some(sp => sp.name === n))" :key="p"
+               class="platform-opt selected" @click="togglePlatform(p)">
+            <span class="platform-dot" :style="{ background: platformColor(p) }"></span>{{ p }}
+          </div>
+          <div v-if="!showCustomPlatformInput" class="platform-opt-add" @click="showCustomPlatformInput = true">+ Other</div>
+        </div>
+        <div class="mini-input-row" v-if="showCustomPlatformInput">
+          <input class="mini-input" v-model="customPlatformInput" placeholder="Platform name…" @keyup.enter="addCustomPlatform" />
+          <button class="mini-btn" @click="addCustomPlatform">Add</button>
+        </div>
+
+        <div class="field-label">Tags (comma separated)</div>
+        <input class="mini-input" v-model="newItemTags" placeholder="e.g. techno, favourite" />
+        <div class="form-actions">
+          <button class="mini-btn" @click="showNewItemForm = false; resetNewItemForm()">Cancel</button>
+          <button class="primary-btn" @click="addItem">Save item</button>
+        </div>
+      </div>
+    </template>
+  `
+};
+
+createApp(App).mount('#app');
+
+// Register service worker for offline support
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
