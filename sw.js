@@ -1,4 +1,4 @@
-const CACHE_NAME = 'constellation-v3';
+const CACHE_NAME = 'constellation-v6';
 const FILES_TO_CACHE = [
   './',
   './index.html',

@@ -111,11 +111,12 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 20px 2px 18px;
+    padding: 22px 4px 22px;
     position: sticky;
     top: 0;
     z-index: 5;
-    background: linear-gradient(var(--bg) 60%, transparent);
+    background: var(--bg);
+    margin-bottom: 4px;
   }
   .back-btn {
     width: 36px; height: 36px;
@@ -166,12 +167,10 @@
   .board-card::before {
     content: '';
     position: absolute;
-    inset: -40% -40% auto auto;
-    width: 140%;
-    height: 140%;
-    background: radial-gradient(circle at 70% 20%, var(--glow, var(--teal)), transparent 60%);
-    opacity: 0.22;
-    filter: blur(20px);
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle at 75% 15%, var(--glow, var(--teal)), transparent 55%);
+    opacity: 0.28;
     pointer-events: none;
   }
   .board-card:hover { border-color: var(--border); }
@@ -923,6 +922,41 @@ const App = {
       return { done, total };
     }
 
+    const copyStatus = ref('');
+    function buildSummaryText(board) {
+      const trackedDates = Object.keys(board.log).filter(d => {
+        const day = board.log[d];
+        return day && Object.values(day).some(v => v);
+      }).sort();
+      const daysTracked = trackedDates.length;
+
+      let out = `${board.name} tracker — summary as of ${today}\n`;
+      out += `Days with at least one nutrient logged: ${daysTracked}\n`;
+      out += `(Note: a day only counts here if something was ticked that day — a day you opened the app but ticked nothing looks the same as a day you didn't open it at all.)\n\n`;
+
+      board.sections.forEach(section => {
+        out += `## ${section.name}\n`;
+        section.nutrients.forEach(n => {
+          const doneCount = trackedDates.filter(d => board.log[d][n.id]).length;
+          const pct = daysTracked > 0 ? Math.round((doneCount / daysTracked) * 100) : 0;
+          out += `- ${n.name}: ${doneCount}/${daysTracked} days (${pct}%) — food: ${n.food || 'n/a'}${n.quantity ? ', ' + n.quantity : ''}\n`;
+        });
+        out += `\n`;
+      });
+      return out;
+    }
+    async function copySummary(board) {
+      const text = buildSummaryText(board);
+      try {
+        await navigator.clipboard.writeText(text);
+        copyStatus.value = 'Copied — paste into your chat with Claude';
+      } catch (e) {
+        copyStatus.value = 'Could not copy automatically — long-press to select the text below and copy it manually';
+      }
+      setTimeout(() => { copyStatus.value = ''; }, 4000);
+      return text;
+    }
+
     function addSection(board) {
       const name = newSectionName.value.trim();
       if (!name) return;
@@ -1088,6 +1122,7 @@ const App = {
       draftFor, addNutrient, deleteNutrient,
       isDoneToday, toggleToday, nutrientHistory, trackerTodayCount,
       historyDays, today, showNutrientForm,
+      copyStatus, copySummary, buildSummaryText,
     };
   },
   template: `
@@ -1163,6 +1198,13 @@ const App = {
     </template>
 
     <template v-else-if="currentBoard.type === 'tracker'">
+      <div class="screenshot-row" @click="copySummary(currentBoard)" style="margin-bottom:14px;">
+        <span>📋 Copy summary to paste to Claude</span>
+      </div>
+      <div class="extract-status" v-if="copyStatus" style="margin:-8px 0 14px;">{{ copyStatus }}</div>
+      <textarea v-if="copyStatus.includes('long-press')" class="mini-input" readonly rows="8"
+                style="margin-bottom:14px;" :value="buildSummaryText(currentBoard)"></textarea>
+
       <div class="section-block" v-for="section in currentBoard.sections" :key="section.id">
         <div class="section-head">
           <div class="section-title">{{ section.name }}</div>
